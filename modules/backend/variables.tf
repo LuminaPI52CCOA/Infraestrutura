@@ -150,6 +150,12 @@ variable "s3_bronze_bucket_name" {
   default     = "lumina-bronze"
 }
 
+variable "s3_athena_results_bucket_name" {
+  description = "Nome do bucket S3 para resultados de consultas do Amazon Athena (Grafana)"
+  type        = string
+  default     = "lumina-sptech-athena-results"
+}
+
 variable "ecr_image_url" {
   description = "URL completa da imagem Docker no ECR (ex: account.dkr.ecr.region.amazonaws.com/lumina-backend:latest)"
   type        = string

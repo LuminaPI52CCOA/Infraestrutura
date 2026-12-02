@@ -57,7 +57,7 @@ resource "aws_instance" "backend" {
 
               # 1. Instalar dependencias basicas, Docker Engine e Docker Compose
               apt-get update -y
-              apt-get install -y ca-certificates curl gnupg jq awscli
+              apt-get install -y ca-certificates curl gnupg jq awscli git
 
               install -m 0755 -d /etc/apt/keyrings
               curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg --yes
@@ -196,7 +196,52 @@ resource "aws_instance" "backend" {
                   Regex       ^(?<time>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}(?:Z|[+-]\d{2}:\d{2}))\s+(?<level>[A-Z]+)\s+(?<pid>\d+)\s+---\s+\[(?<service>[^\]]*)\]\s+\[(?<thread>[^\]]*)\]\s+(?<logger>[^\s]+)\s*:\s*(?<message>.*)$
               PARSERS
 
-              # 4. Criar docker-compose.yml
+              # 4. Provisioning do Grafana (Amazon Athena - Camada Gold/Silver)
+              mkdir -p /opt/lumina-backend/grafana/provisioning/datasources /opt/lumina-backend/grafana/provisioning/dashboards/json
+
+              cat << 'ATHENA_DS' > /opt/lumina-backend/grafana/provisioning/datasources/athena.yml
+              apiVersion: 1
+
+              datasources:
+                - name: Amazon Athena - Lumina Gold
+                  type: grafana-athena-datasource
+                  uid: lumina-athena-gold
+                  access: proxy
+                  isDefault: true
+                  editable: true
+                  jsonData:
+                    authType: default
+                    defaultRegion: ${var.aws_region}
+                    catalog: AwsDataCatalog
+                    database: lumina_logs_db
+                    workgroup: primary
+                    outputLocation: s3://${var.s3_athena_results_bucket_name}/output/
+              ATHENA_DS
+
+              cat << 'DASH_PROV' > /opt/lumina-backend/grafana/provisioning/dashboards/dashboards.yml
+              apiVersion: 1
+
+              providers:
+                - name: "Lumina Dashboards"
+                  orgId: 1
+                  folder: "Lumina"
+                  type: file
+                  disableDeletion: false
+                  updateIntervalSeconds: 30
+                  allowUiUpdates: true
+                  options:
+                    path: /etc/grafana/provisioning/dashboards/json
+                    foldersFromFilesStructure: false
+              DASH_PROV
+
+              TMP_REPO=$(mktemp -d)
+              if git clone --depth 1 --branch "${var.backend_repo_branch}" --filter=blob:none --sparse "${var.backend_repo_url}" "$TMP_REPO" 2>/dev/null; then
+                git -C "$TMP_REPO" sparse-checkout set grafana/provisioning/dashboards/json 2>/dev/null || true
+                cp -f "$TMP_REPO"/grafana/provisioning/dashboards/json/*.json /opt/lumina-backend/grafana/provisioning/dashboards/json/ 2>/dev/null || true
+              fi
+              rm -rf "$TMP_REPO"
+
+              # 5. Criar docker-compose.yml
               cat << 'COMPOSE' > /opt/lumina-backend/docker-compose.yml
               services:
                 backend:
@@ -231,6 +276,27 @@ resource "aws_instance" "backend" {
                     - /var/lib/docker/containers:/var/lib/docker/containers:ro
                     - /var/run/docker.sock:/var/run/docker.sock:ro
 
+                grafana:
+                  image: grafana/grafana:latest
+                  container_name: lumina-grafana
+                  restart: unless-stopped
+                  ports:
+                    - "3000:3000"
+                  environment:
+                    - GF_SECURITY_ADMIN_USER=admin
+                    - GF_SECURITY_ADMIN_PASSWORD=admin
+                    - GF_AUTH_ANONYMOUS_ENABLED=true
+                    - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+                    - GF_SECURITY_ALLOW_EMBEDDING=true
+                    - GF_AWS_PROFILES=default
+                    - GF_INSTALL_PLUGINS=grafana-athena-datasource
+                    - AWS_REGION=${var.aws_region}
+                    - AWS_SDK_LOAD_CONFIG=1
+                    - BUCKET_ATHENA_RESULTS=${var.s3_athena_results_bucket_name}
+                  volumes:
+                    - ./grafana/provisioning:/etc/grafana/provisioning:ro
+                    - grafana_data:/var/lib/grafana
+
               %{if var.redis_enabled && count.index == 0}
                 # Cache compartilhado pelas instancias de backend. So cache: sem persistencia em disco.
                 redis:
@@ -258,9 +324,10 @@ resource "aws_instance" "backend" {
 
               volumes:
                 backend_logs:
+                grafana_data:
               COMPOSE
 
-              # 5. Autenticar no Amazon ECR via IMDSv2 / LabRole
+              # 6. Autenticar no Amazon ECR via IMDSv2 / LabRole
               TOKEN=$(curl -s -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600" || true)
               if [ -n "$TOKEN" ]; then
                 REGION=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/region)
@@ -272,7 +339,7 @@ resource "aws_instance" "backend" {
 
               aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $${ACCOUNT_ID}.dkr.ecr.$${REGION}.amazonaws.com || true
 
-              # 6. Criar servico systemd lumina-docker para resiliencia no boot
+              # 7. Criar servico systemd lumina-docker para resiliencia no boot
               cat << 'SERVICE' > /etc/systemd/system/lumina-docker.service
               [Unit]
               Description=Lumina Backend Docker Compose Application

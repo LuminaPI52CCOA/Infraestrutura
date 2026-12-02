@@ -234,6 +234,48 @@ resource "aws_security_group_rule" "backend_ssh_direct_dev" {
   description       = "SSH direto para desenvolvedores em dev"
 }
 
+resource "aws_security_group_rule" "backend_grafana_from_frontend" {
+  type                     = "ingress"
+  from_port                = 3000
+  to_port                  = 3000
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.frontend.id
+  security_group_id        = aws_security_group.backend.id
+  description              = "Grafana 3000 a partir do Frontend (embedding/proxy)"
+}
+
+resource "aws_security_group_rule" "backend_grafana_from_alb_public" {
+  type                     = "ingress"
+  from_port                = 3000
+  to_port                  = 3000
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.alb_public.id
+  security_group_id        = aws_security_group.backend.id
+  description              = "Grafana 3000 a partir do ALB Publico"
+}
+
+resource "aws_security_group_rule" "backend_grafana_from_alb_internal" {
+  count                    = var.enable_internal_alb ? 1 : 0
+  type                     = "ingress"
+  from_port                = 3000
+  to_port                  = 3000
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.alb_internal[0].id
+  security_group_id        = aws_security_group.backend.id
+  description              = "Grafana 3000 a partir do ALB Interno (modo prod)"
+}
+
+resource "aws_security_group_rule" "backend_grafana_direct_dev" {
+  count             = var.is_dev ? 1 : 0
+  type              = "ingress"
+  from_port         = 3000
+  to_port           = 3000
+  protocol          = "tcp"
+  cidr_blocks       = [var.admin_ssh_cidr]
+  security_group_id = aws_security_group.backend.id
+  description       = "Grafana 3000 direto para acesso ao painel em dev"
+}
+
 # 6. Database (MySQL Server)
 resource "aws_security_group" "database" {
   name        = "${var.project_name}-sg-db-${var.environment}"

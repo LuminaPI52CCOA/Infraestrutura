@@ -8,7 +8,7 @@ from awsglue.job import Job
 from pyspark.sql.functions import (
     col, input_file_name, regexp_extract, to_timestamp, 
     coalesce, lit, current_timestamp, year, month, dayofmonth,
-    when, to_json, struct
+    when, to_json, struct, date_trunc, count
 )
 from pyspark.sql.types import (
     StructType, StructField, StringType, IntegerType, 
@@ -29,7 +29,14 @@ job.init(args['JOB_NAME'], args)
 bucket_bronze = args['BUCKET_BRONZE'].rstrip('/')
 bucket_silver = args['BUCKET_SILVER'].rstrip('/')
 
-print(f"Iniciando Pipeline Dedicado de Logs Lumina: Bronze ({bucket_bronze}) -> Silver ({bucket_silver})")
+if any(arg.startswith('--BUCKET_GOLD') for arg in sys.argv):
+    bucket_gold = getResolvedOptions(sys.argv, ['BUCKET_GOLD'])['BUCKET_GOLD'].rstrip('/')
+else:
+    bucket_gold = bucket_silver.replace('-silver', '-gold')
+    if bucket_gold == bucket_silver:
+        bucket_gold = f"{bucket_silver}-gold"
+
+print(f"Iniciando Pipeline Dedicado de Logs Lumina: Bronze ({bucket_bronze}) -> Silver ({bucket_silver}) -> Gold ({bucket_gold})")
 
 # ==============================================================================
 # 2. Leitura dos Logs Brutos da Camada Bronze (JSON e GZIP gerados pelo Fluent Bit)
@@ -113,6 +120,32 @@ try:
         .mode("append") \
         .partitionBy("source", "year", "month", "day") \
         .parquet(silver_output_path)
+
+    # ==============================================================================
+    # 5. Agregacao e Escrita em Parquet na Camada Gold (gold_telemetria_resumo)
+    # ==============================================================================
+    gold_output_path = f"{bucket_gold}/logs/gold_telemetria_resumo/"
+    print(f"Gravando resumo de telemetria em Parquet na Gold: {gold_output_path}")
+
+    df_gold_telemetria = (
+        df_normalized
+        .withColumn("event_timestamp", date_trunc("hour", col("event_timestamp")))
+        .groupBy(
+            "event_timestamp",
+            "source",
+            "service_name",
+            "level",
+            "http_status",
+            "http_method",
+            "http_path",
+            "client_ip"
+        )
+        .agg(count("*").cast(LongType()).alias("total_ocorrencias"))
+    )
+
+    df_gold_telemetria.write \
+        .mode("overwrite") \
+        .parquet(gold_output_path)
 
     print("Processamento do Pipeline de Logs concluido com sucesso!")
 

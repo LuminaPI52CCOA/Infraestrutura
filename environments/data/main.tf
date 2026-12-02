@@ -30,6 +30,7 @@ module "data_pipeline" {
   environment        = var.environment
   bucket_bronze_name = module.s3_bronze.bucket_name
   bucket_silver_name = module.s3_silver.bucket_name
+  bucket_gold_name   = module.s3_gold.bucket_name
   script_bucket_id   = module.s3_athena_results.bucket_id
   enable_s3_trigger  = var.enable_s3_trigger
 }
