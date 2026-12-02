@@ -150,6 +150,12 @@ variable "s3_bronze_bucket_name" {
   default     = "lumina-bronze"
 }
 
+variable "s3_athena_results_bucket_name" {
+  description = "Nome do bucket S3 para resultados de consultas do Amazon Athena (Grafana)"
+  type        = string
+  default     = "lumina-sptech-athena-results"
+}
+
 variable "ecr_image_url" {
   description = "URL completa da imagem Docker no ECR (ex: account.dkr.ecr.region.amazonaws.com/lumina-backend:latest)"
   type        = string
@@ -185,4 +191,29 @@ variable "app_public_url" {
   description = "URL publica da aplicacao frontend/ALB para confirmacao 1-clique"
   type        = string
   default     = "http://localhost:5173"
+}
+
+variable "redis_enabled" {
+  description = "Sobe um Redis (cache da agenda) na primeira instancia de backend e aponta todas para ele"
+  type        = bool
+  default     = true
+}
+
+variable "redis_password" {
+  description = "Senha do Redis (use apenas letras e numeros)"
+  type        = string
+  sensitive   = true
+  default     = "CHANGE_ME_REDIS_PASSWORD"
+}
+
+variable "redis_host_number" {
+  description = "Posicao, dentro do CIDR da primeira sub-rede, do IP privado fixo da instancia que hospeda o Redis"
+  type        = number
+  default     = 250
+}
+
+variable "redis_maxmemory" {
+  description = "Limite de memoria do Redis; ao atingir, as chaves menos usadas sao descartadas"
+  type        = string
+  default     = "128mb"
 }

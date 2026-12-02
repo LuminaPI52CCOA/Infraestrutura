@@ -86,6 +86,7 @@ module "backend" {
   ecr_image_url           = "${module.ecr.backend_repository_url}:latest"
   rabbitmq_host           = module.rabbitmq.endpoint
   rabbitmq_port           = module.rabbitmq.port
+  redis_password          = var.redis_password
   app_public_url          = "http://${module.network.alb_public_dns}"
 }
 
@@ -222,6 +223,7 @@ module "data_pipeline" {
   environment        = "prod"
   bucket_bronze_name = module.s3_bronze.bucket_name
   bucket_silver_name = module.s3_silver.bucket_name
+  bucket_gold_name   = module.s3_gold.bucket_name
   script_bucket_id   = module.s3_athena_results.bucket_id
   enable_s3_trigger  = true
 }
