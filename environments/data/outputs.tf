@@ -37,3 +37,13 @@ output "glue_job_arn" {
   description = "ARN do Glue Job de transformacao"
   value       = module.data_pipeline.glue_job_arn
 }
+
+output "athena_database_name" {
+  description = "Nome do banco de dados no Amazon Athena / Glue Catalog"
+  value       = aws_athena_database.logs_db.name
+}
+
+output "athena_workgroup_name" {
+  description = "Nome do Workgroup Athena configurado com OutputLocation"
+  value       = aws_athena_workgroup.lumina.name
+}
