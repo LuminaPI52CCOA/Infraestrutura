@@ -110,6 +110,8 @@ resource "aws_instance" "frontend" {
                     - "80:80"
                   volumes:
                     - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+                  labels:
+                    - com.centurylinklabs.watchtower.enable=true
 
                 watchtower:
                   image: containrrr/watchtower:latest
@@ -117,14 +119,21 @@ resource "aws_instance" "frontend" {
                   restart: unless-stopped
                   environment:
                     - AWS_REGION=${var.aws_region}
+                    - DOCKER_CONFIG=/docker-config
+                    - WATCHTOWER_LABEL_ENABLE=true
                     - WATCHTOWER_POLL_INTERVAL=20
                     - WATCHTOWER_CLEANUP=true
                     - WATCHTOWER_ROLLING_RESTART=true
                   volumes:
                     - /var/run/docker.sock:/var/run/docker.sock
+                    - /root/.docker:/docker-config:ro
               COMPOSE
 
-              # 4. Autenticar no Amazon ECR via IMDSv2 / LabRole
+              # 4. Autenticar no Amazon ECR via IMDSv2 / LabRole e renovar token a cada 6h (expira em 12h)
+              cat << 'ECRLOGIN' > /usr/local/bin/lumina-ecr-login.sh
+              #!/bin/bash
+              set -euo pipefail
+              mkdir -p /root/.docker
               TOKEN=$(curl -s -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600" || true)
               if [ -n "$TOKEN" ]; then
                 REGION=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/region)
@@ -133,8 +142,18 @@ resource "aws_instance" "frontend" {
                 REGION=$(curl -s http://169.254.169.254/latest/meta-data/placement/region)
                 ACCOUNT_ID=$(curl -s http://169.254.169.254/latest/dynamic/instance-identity/document | jq -r .accountId)
               fi
+              HOME=/root aws ecr get-login-password --region "$REGION" | HOME=/root docker login --username AWS --password-stdin "$${ACCOUNT_ID}.dkr.ecr.$${REGION}.amazonaws.com"
+              ECRLOGIN
+              chmod 700 /usr/local/bin/lumina-ecr-login.sh
 
-              aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $${ACCOUNT_ID}.dkr.ecr.$${REGION}.amazonaws.com || true
+              cat << 'CRON' > /etc/cron.d/lumina-ecr-login
+              SHELL=/bin/bash
+              PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+              0 */6 * * * root /usr/local/bin/lumina-ecr-login.sh >> /var/log/ecr-login.log 2>&1
+              CRON
+              chmod 644 /etc/cron.d/lumina-ecr-login
+
+              /usr/local/bin/lumina-ecr-login.sh || true
 
               # 5. Criar servico systemd lumina-docker para resiliencia no boot
               cat << 'SERVICE' > /etc/systemd/system/lumina-docker.service
@@ -147,6 +166,7 @@ resource "aws_instance" "frontend" {
               Type=oneshot
               RemainAfterExit=yes
               WorkingDirectory=/opt/lumina-frontend
+              ExecStartPre=-/usr/local/bin/lumina-ecr-login.sh
               ExecStart=/usr/bin/docker compose up -d
               ExecStop=/usr/bin/docker compose down
               TimeoutStartSec=0

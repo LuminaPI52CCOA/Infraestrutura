@@ -76,9 +76,20 @@ resource "aws_instance" "backend" {
 
               # 2. Escrever arquivo de variaveis .env (com permissao restrita)
               cat << 'ENV' > /opt/lumina-backend/.env
+              SPRING_APPLICATION_NAME=backend
               SPRING_DATASOURCE_URL=jdbc:mysql://${var.db_private_ip}:3306/${var.db_name}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Sao_Paulo
               SPRING_DATASOURCE_USERNAME=${var.db_user}
               SPRING_DATASOURCE_PASSWORD=${var.db_password}
+              SPRING_FLYWAY_ENABLED=true
+              SPRING_FLYWAY_BASELINE_ON_MIGRATE=true
+              SPRING_FLYWAY_BASELINE_VERSION=1
+              SERVER_SERVLET_ENCODING_CHARSET=UTF-8
+              SERVER_SERVLET_ENCODING_FORCE=true
+              SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE=10MB
+              SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE=10MB
+              MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,info
+              MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS=never
+              MANAGEMENT_HEALTH_MAIL_ENABLED=false
               JWT_SECRET=${var.jwt_secret}
               JWT_VALIDITY=${var.jwt_validity}
               GEMINI_API_KEY=${var.gemini_api_key}
@@ -92,6 +103,11 @@ resource "aws_instance" "backend" {
               SPRING_RABBITMQ_PORT=${var.rabbitmq_port}
               SPRING_RABBITMQ_USERNAME=${var.rabbitmq_username}
               SPRING_RABBITMQ_PASSWORD=${var.rabbitmq_password}
+              SPRING_RABBITMQ_LISTENER_SIMPLE_DEFAULT_REQUEUE_REJECTED=false
+              SPRING_RABBITMQ_LISTENER_SIMPLE_RETRY_ENABLED=true
+              SPRING_RABBITMQ_LISTENER_SIMPLE_RETRY_MAX_ATTEMPTS=3
+              SPRING_RABBITMQ_LISTENER_SIMPLE_RETRY_INITIAL_INTERVAL=1000ms
+              SPRING_RABBITMQ_LISTENER_SIMPLE_RETRY_MULTIPLIER=2.0
               APP_PUBLIC_URL=${var.app_public_url}
               LUMINA_CACHE_AGENDA_ENABLED=${var.redis_enabled}
               SPRING_DATA_REDIS_HOST=${local.redis_host}
@@ -255,7 +271,8 @@ resource "aws_instance" "backend" {
                     - backend_logs:/var/log/backend
                   environment:
                     - LOGGING_FILE_NAME=/var/log/backend/app.log
-                    - "LOGGING_PATTERN_FILE=%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level %pid --- [%t] %-40.40logger{39} : %m%n"
+                  labels:
+                    - com.centurylinklabs.watchtower.enable=true
 
                 fluent-bit:
                   image: fluent/fluent-bit:latest
@@ -316,18 +333,25 @@ resource "aws_instance" "backend" {
                   restart: unless-stopped
                   environment:
                     - AWS_REGION=${var.aws_region}
+                    - DOCKER_CONFIG=/docker-config
+                    - WATCHTOWER_LABEL_ENABLE=true
                     - WATCHTOWER_POLL_INTERVAL=20
                     - WATCHTOWER_CLEANUP=true
                     - WATCHTOWER_ROLLING_RESTART=true
                   volumes:
                     - /var/run/docker.sock:/var/run/docker.sock
+                    - /root/.docker:/docker-config:ro
 
               volumes:
                 backend_logs:
                 grafana_data:
               COMPOSE
 
-              # 6. Autenticar no Amazon ECR via IMDSv2 / LabRole
+              # 6. Autenticar no Amazon ECR via IMDSv2 / LabRole e renovar token a cada 6h (expira em 12h)
+              cat << 'ECRLOGIN' > /usr/local/bin/lumina-ecr-login.sh
+              #!/bin/bash
+              set -euo pipefail
+              mkdir -p /root/.docker
               TOKEN=$(curl -s -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600" || true)
               if [ -n "$TOKEN" ]; then
                 REGION=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/region)
@@ -336,8 +360,18 @@ resource "aws_instance" "backend" {
                 REGION=$(curl -s http://169.254.169.254/latest/meta-data/placement/region)
                 ACCOUNT_ID=$(curl -s http://169.254.169.254/latest/dynamic/instance-identity/document | jq -r .accountId)
               fi
+              HOME=/root aws ecr get-login-password --region "$REGION" | HOME=/root docker login --username AWS --password-stdin "$${ACCOUNT_ID}.dkr.ecr.$${REGION}.amazonaws.com"
+              ECRLOGIN
+              chmod 700 /usr/local/bin/lumina-ecr-login.sh
 
-              aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $${ACCOUNT_ID}.dkr.ecr.$${REGION}.amazonaws.com || true
+              cat << 'CRON' > /etc/cron.d/lumina-ecr-login
+              SHELL=/bin/bash
+              PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+              0 */6 * * * root /usr/local/bin/lumina-ecr-login.sh >> /var/log/ecr-login.log 2>&1
+              CRON
+              chmod 644 /etc/cron.d/lumina-ecr-login
+
+              /usr/local/bin/lumina-ecr-login.sh || true
 
               # 7. Criar servico systemd lumina-docker para resiliencia no boot
               cat << 'SERVICE' > /etc/systemd/system/lumina-docker.service
@@ -350,6 +384,7 @@ resource "aws_instance" "backend" {
               Type=oneshot
               RemainAfterExit=yes
               WorkingDirectory=/opt/lumina-backend
+              ExecStartPre=-/usr/local/bin/lumina-ecr-login.sh
               ExecStart=/usr/bin/docker compose up -d
               ExecStop=/usr/bin/docker compose down
               TimeoutStartSec=0
