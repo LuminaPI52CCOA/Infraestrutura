@@ -134,6 +134,12 @@ variable "alexa_function_name" {
   default     = "lumina-alexa-skill-prod"
 }
 
+variable "alexa_resumo_function_name" {
+  description = "Nome da funcao Lambda de Resumo Diario (Gemini) em prod"
+  type        = string
+  default     = "lumina-resumo-diario-prod"
+}
+
 variable "alexa_service_email" {
   description = "Email do usuario tecnico para login da Lambda no backend"
   type        = string

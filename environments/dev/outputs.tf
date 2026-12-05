@@ -32,3 +32,13 @@ output "lambda_function_name" {
   description = "Nome da funcao Lambda da Skill Alexa"
   value       = module.alexa.function_name
 }
+
+output "resumo_lambda_arn" {
+  description = "ARN da funcao Lambda de Resumo Diario (Gemini)"
+  value       = module.alexa.resumo_lambda_arn
+}
+
+output "resumo_lambda_function_name" {
+  description = "Nome da funcao Lambda de Resumo Diario (Gemini)"
+  value       = module.alexa.resumo_function_name
+}

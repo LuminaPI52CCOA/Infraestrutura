@@ -354,11 +354,13 @@ jobs:
             aws ec2 delete-key-pair --key-name lumina-deploy-key 2>/dev/null || true
           fi
 
-          # 5. Deletar Lambda Alexa residual
-          if aws lambda get-function --function-name lumina-alexa-skill-dev >/dev/null 2>&1; then
-            echo "Deletando Lambda lumina-alexa-skill-dev..."
-            aws lambda delete-function --function-name lumina-alexa-skill-dev 2>/dev/null || true
-          fi
+          # 5. Deletar Lambdas Alexa e Resumo Diário residuais
+          for LAMBDA_NAME in "lumina-alexa-skill-${{ inputs.environment }}" "lumina-resumo-diario-${{ inputs.environment }}"; do
+            if aws lambda get-function --function-name "$LAMBDA_NAME" >/dev/null 2>&1; then
+              echo "Deletando Lambda $LAMBDA_NAME..."
+              aws lambda delete-function --function-name "$LAMBDA_NAME" 2>/dev/null || true
+            fi
+          done
 
           # 6. Deletar stacks CloudFormation de S3 residuais
           CF_STACKS=$(aws cloudformation list-stacks --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE ROLLBACK_COMPLETE DELETE_FAILED --query "StackSummaries[?starts_with(StackName, 'cf-s3-lumina')].StackName" --output text 2>/dev/null || true)
