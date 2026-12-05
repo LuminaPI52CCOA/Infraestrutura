@@ -24,7 +24,28 @@ jobs:
       - name: Checkout do Repositorio Infraestrutura
         uses: actions/checkout@v4
 
-      - name: Checkout do Modulo Lambda-Alexa
+      - name: Checkout do Modulo Lambda-Alexa (branch do PR)
+        id: checkout-alexa-head
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@v4
+        with:
+          repository: 'LuminaPI52CCOA/Lambda-Alexa'
+          ref: ${{ github.head_ref }}
+          path: 'Lambda-Alexa'
+        continue-on-error: true
+
+      - name: Checkout do Modulo Lambda-Alexa (branch alvo)
+        id: checkout-alexa-base
+        if: ${{ steps.checkout-alexa-head.outcome != 'success' }}
+        uses: actions/checkout@v4
+        with:
+          repository: 'LuminaPI52CCOA/Lambda-Alexa'
+          ref: ${{ github.base_ref || github.ref_name }}
+          path: 'Lambda-Alexa'
+        continue-on-error: true
+
+      - name: Fallback Checkout Lambda-Alexa (main)
+        if: ${{ steps.checkout-alexa-head.outcome != 'success' && steps.checkout-alexa-base.outcome != 'success' }}
         uses: actions/checkout@v4
         with:
           repository: 'LuminaPI52CCOA/Lambda-Alexa'

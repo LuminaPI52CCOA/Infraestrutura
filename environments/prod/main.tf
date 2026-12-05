@@ -184,12 +184,14 @@ resource "aws_efs_mount_target" "mount_b" {
 # ==============================================================================
 
 module "alexa" {
-  source           = "../../../Lambda-Alexa/terraform"
-  function_name    = var.alexa_function_name
-  backend_url      = "http://${module.network.alb_public_dns}"
-  service_email    = var.alexa_service_email
-  service_password = var.alexa_service_password
-  alexa_skill_id   = var.alexa_skill_id
+  source               = "../../../Lambda-Alexa/terraform"
+  function_name        = var.alexa_function_name
+  resumo_function_name = var.alexa_resumo_function_name
+  backend_url          = "http://${module.network.alb_public_dns}"
+  service_email        = var.alexa_service_email
+  service_password     = var.alexa_service_password
+  alexa_skill_id       = var.alexa_skill_id
+  gemini_api_key       = var.gemini_api_key
 }
 
 # ==============================================================================
