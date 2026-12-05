@@ -48,6 +48,26 @@ output "resumo_lambda_function_name" {
   value       = module.alexa.resumo_function_name
 }
 
+output "ocr_corrigir_lambda_arn" {
+  description = "ARN da funcao Lambda OCR Corrigir Transcricao"
+  value       = module.ocr.corrigir_lambda_arn
+}
+
+output "ocr_corrigir_function_name" {
+  description = "Nome da funcao Lambda OCR Corrigir Transcricao"
+  value       = module.ocr.corrigir_function_name
+}
+
+output "ocr_formatar_lambda_arn" {
+  description = "ARN da funcao Lambda OCR Formatar JSON"
+  value       = module.ocr.formatar_lambda_arn
+}
+
+output "ocr_formatar_function_name" {
+  description = "Nome da funcao Lambda OCR Formatar JSON"
+  value       = module.ocr.formatar_function_name
+}
+
 output "lambda_backup_arn" {
   description = "ARN da funcao Lambda de Backup Automatizado do Banco de Dados"
   value       = module.backup.lambda_backup_arn

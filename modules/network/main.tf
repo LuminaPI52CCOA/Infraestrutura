@@ -191,6 +191,7 @@ resource "aws_lb" "public" {
   name               = "${var.project_name}-alb-pub-${var.environment}"
   internal           = false
   load_balancer_type = "application"
+  idle_timeout       = 70
   security_groups    = [aws_security_group.alb_public.id]
   subnets            = [for s in aws_subnet.public : s.id]
 
@@ -243,6 +244,7 @@ resource "aws_lb" "internal" {
   name               = "${var.project_name}-alb-int-${var.environment}"
   internal           = true
   load_balancer_type = "application"
+  idle_timeout       = 70
   security_groups    = [aws_security_group.alb_internal[0].id]
   subnets            = [for s in aws_subnet.private_app : s.id]
 
