@@ -42,9 +42,10 @@ module "database" {
 }
 
 module "s3_storage" {
-  source      = "../../modules/s3"
-  bucket_name = "lumina-sptech-storage-prod"
-  enable_cors = true
+  source                    = "../../modules/s3"
+  bucket_name               = "lumina-sptech-storage-prod"
+  enable_cors               = true
+  enable_ocr_temp_lifecycle = true
 }
 
 module "rabbitmq" {
@@ -59,35 +60,36 @@ module "rabbitmq" {
 }
 
 module "backend" {
-  source                  = "../../modules/backend"
-  project_name            = var.project_name
-  environment             = "prod"
-  is_dev                  = false
-  instance_count          = 2
-  instance_type           = var.instance_type_backend
-  subnet_ids              = module.network.private_app_subnet_ids
-  security_group_ids      = [module.network.sg_backend_id]
-  key_name                = module.keypair.key_name
-  db_private_ip           = module.database.primary_private_ip
-  db_name                 = var.db_name
-  db_user                 = var.db_user
-  db_password             = var.db_password
-  jwt_secret              = var.jwt_secret
-  jwt_validity            = var.jwt_validity
-  gemini_api_key          = var.gemini_api_key
-  alexa_lwa_client_id     = var.alexa_lwa_client_id
-  alexa_lwa_client_secret = var.alexa_lwa_client_secret
-  alexa_reminders_enabled = var.alexa_reminders_enabled
-  backend_repo_url        = var.backend_repo_url
-  backend_repo_branch     = var.backend_repo_branch
-  s3_bucket_name          = module.s3_storage.bucket_name
-  s3_bronze_bucket_name   = module.s3_bronze.bucket_name
-  target_group_arns       = [module.network.alb_internal_tg_backend_arn]
-  ecr_image_url           = "${module.ecr.backend_repository_url}:latest"
-  rabbitmq_host           = module.rabbitmq.endpoint
-  rabbitmq_port           = module.rabbitmq.port
-  redis_password          = var.redis_password
-  app_public_url          = "http://${module.network.alb_public_dns}"
+  source                   = "../../modules/backend"
+  project_name             = var.project_name
+  environment              = "prod"
+  is_dev                   = false
+  instance_count           = 2
+  instance_type            = var.instance_type_backend
+  subnet_ids               = module.network.private_app_subnet_ids
+  security_group_ids       = [module.network.sg_backend_id]
+  key_name                 = module.keypair.key_name
+  db_private_ip            = module.database.primary_private_ip
+  db_name                  = var.db_name
+  db_user                  = var.db_user
+  db_password              = var.db_password
+  jwt_secret               = var.jwt_secret
+  jwt_validity             = var.jwt_validity
+  ocr_mode                 = "lambda"
+  ocr_corrigir_lambda_name = module.ocr.corrigir_function_name
+  alexa_lwa_client_id      = var.alexa_lwa_client_id
+  alexa_lwa_client_secret  = var.alexa_lwa_client_secret
+  alexa_reminders_enabled  = var.alexa_reminders_enabled
+  backend_repo_url         = var.backend_repo_url
+  backend_repo_branch      = var.backend_repo_branch
+  s3_bucket_name           = module.s3_storage.bucket_name
+  s3_bronze_bucket_name    = module.s3_bronze.bucket_name
+  target_group_arns        = [module.network.alb_internal_tg_backend_arn]
+  ecr_image_url            = "${module.ecr.backend_repository_url}:latest"
+  rabbitmq_host            = module.rabbitmq.endpoint
+  rabbitmq_port            = module.rabbitmq.port
+  redis_password           = var.redis_password
+  app_public_url           = "http://${module.network.alb_public_dns}"
 }
 
 module "frontend" {
@@ -192,6 +194,16 @@ module "alexa" {
   service_password     = var.alexa_service_password
   alexa_skill_id       = var.alexa_skill_id
   gemini_api_key       = var.gemini_api_key
+}
+
+# ==============================================================================
+# Modulo Serverless OCR de Anamnese (Corrigir Transcricao + Formatar JSON)
+# ==============================================================================
+
+module "ocr" {
+  source         = "../../../Lambda-OCR/terraform"
+  environment    = "prod"
+  gemini_api_key = var.gemini_api_key
 }
 
 # ==============================================================================

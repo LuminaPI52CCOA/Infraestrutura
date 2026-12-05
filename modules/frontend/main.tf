@@ -60,11 +60,44 @@ resource "aws_instance" "frontend" {
               mkdir -p /opt/lumina-frontend
               cd /opt/lumina-frontend
 
-              # 2. Configuracao do NGINX com Proxy Reverso Completo apontando para o backend
+              # 2. Configuracao do NGINX com Proxy Reverso Completo, headers OWASP e upload ate 10MB
               cat << 'CONF' > /opt/lumina-frontend/nginx.conf
               server {
                   listen 80 default_server;
                   server_name _;
+                  server_tokens off;
+                  client_max_body_size 10M;
+
+                  # Compressao Gzip para JS, CSS, JSON e SVG
+                  gzip on;
+                  gzip_vary on;
+                  gzip_proxied any;
+                  gzip_comp_level 6;
+                  gzip_min_length 1024;
+                  gzip_types
+                      text/plain
+                      text/css
+                      text/xml
+                      application/json
+                      application/javascript
+                      application/xml+rss
+                      image/svg+xml;
+
+                  # Cabecalhos globais de seguranca (OWASP)
+                  add_header X-Content-Type-Options "nosniff" always;
+                  add_header X-Frame-Options "SAMEORIGIN" always;
+                  add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+                  add_header Permissions-Policy "camera=(self), microphone=(), geolocation=()" always;
+                  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self';" always;
+
+                  # Bloqueio externo de endpoints administrativos do Actuator
+                  location ^~ /actuator {
+                      return 403;
+                  }
+
+                  location ^~ /api/actuator {
+                      return 403;
+                  }
 
                   # Redirecionamento de /api/ para o backend (removendo o prefixo /api/)
                   location /api/ {
@@ -75,11 +108,12 @@ resource "aws_instance" "frontend" {
                       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
                       proxy_set_header X-Forwarded-Proto $scheme;
                       proxy_connect_timeout 60s;
-                      proxy_read_timeout 60s;
+                      proxy_send_timeout 65s;
+                      proxy_read_timeout 65s;
                   }
 
                   # Proxy reverso para APIs e Swagger acessados diretamente na raiz
-                  location ~ ^/(tipos-midia|alexa|usuarios|clientes|consultas|convenios|anamnese|anamneses|perfis|especialidades|swagger-ui|v3|actuator) {
+                  location ~ ^/(tipos-midia|alexa|usuarios|clientes|consultas|convenios|anamnese|anamneses|perfis|especialidades|notificacoes|public|swagger-ui|v3) {
                       proxy_pass http://${var.backend_endpoint}:8080;
                       proxy_http_version 1.1;
                       proxy_set_header Host $host;
@@ -87,13 +121,36 @@ resource "aws_instance" "frontend" {
                       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
                       proxy_set_header X-Forwarded-Proto $scheme;
                       proxy_connect_timeout 60s;
-                      proxy_read_timeout 60s;
+                      proxy_send_timeout 65s;
+                      proxy_read_timeout 65s;
+                  }
+
+                  # Cache longo imutavel para bundles com hash gerados pelo Vite
+                  location /assets/ {
+                      root /usr/share/nginx/html;
+                      expires 1y;
+                      add_header Cache-Control "public, max-age=31536000, immutable" always;
+                      add_header X-Content-Type-Options "nosniff" always;
+                      add_header X-Frame-Options "SAMEORIGIN" always;
+                      add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+                      try_files $uri =404;
+                  }
+
+                  # Evita cache obsoleto do index.html apos deploys automaticos (Watchtower)
+                  location = /index.html {
+                      root /usr/share/nginx/html;
+                      add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+                      add_header X-Content-Type-Options "nosniff" always;
+                      add_header X-Frame-Options "SAMEORIGIN" always;
+                      add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+                      add_header Permissions-Policy "camera=(self), microphone=(), geolocation=()" always;
+                      add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self';" always;
                   }
 
                   # Tratamento para SPA React
                   location / {
                       root /usr/share/nginx/html;
-                      index index.html;
+                      index index.html index.htm;
                       try_files $uri $uri/ /index.html;
                   }
               }

@@ -92,7 +92,8 @@ resource "aws_instance" "backend" {
               MANAGEMENT_HEALTH_MAIL_ENABLED=false
               JWT_SECRET=${var.jwt_secret}
               JWT_VALIDITY=${var.jwt_validity}
-              GEMINI_API_KEY=${var.gemini_api_key}
+              LUMINA_OCR_MODE=${var.ocr_mode}
+              AWS_LAMBDA_OCR_CORRIGIR_NAME=${var.ocr_corrigir_lambda_name}
               ALEXA_LWA_CLIENT_ID=${var.alexa_lwa_client_id}
               ALEXA_LWA_CLIENT_SECRET=${var.alexa_lwa_client_secret}
               AWS_REGION=${var.aws_region}

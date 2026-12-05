@@ -26,3 +26,9 @@ variable "enable_cors" {
   description = "Habilita regras de CORS para upload direto via browser"
 }
 
+variable "enable_ocr_temp_lifecycle" {
+  type        = bool
+  default     = false
+  description = "Habilita regra Lifecycle para expirar objetos temporarios em ocr-temp/ apos 1 dia"
+}
+
