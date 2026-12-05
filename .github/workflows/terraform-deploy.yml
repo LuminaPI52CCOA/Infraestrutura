@@ -76,6 +76,23 @@ jobs:
           ref: 'main'
           path: 'Lambda-Alexa'
 
+      - name: Checkout do Modulo Lambda-OCR
+        id: checkout-ocr
+        uses: actions/checkout@v4
+        with:
+          repository: 'LuminaPI52CCOA/Lambda-OCR'
+          ref: ${{ inputs.app_branch }}
+          path: 'Lambda-OCR'
+        continue-on-error: true
+
+      - name: Fallback Checkout Lambda-OCR (se a branch selecionada nao existir)
+        if: ${{ steps.checkout-ocr.outcome != 'success' }}
+        uses: actions/checkout@v4
+        with:
+          repository: 'LuminaPI52CCOA/Lambda-OCR'
+          ref: 'main'
+          path: 'Lambda-OCR'
+
       - name: Checkout do Modulo Data-Pipeline
         uses: actions/checkout@v4
         with:
@@ -149,6 +166,12 @@ jobs:
           cp -r Lambda-Alexa/* ../../Lambda-Alexa/ 2>/dev/null || true
           mkdir -p ../Lambda-Alexa
           cp -r Lambda-Alexa/* ../Lambda-Alexa/ 2>/dev/null || true
+          mkdir -p ../../../Lambda-OCR
+          cp -r Lambda-OCR/* ../../../Lambda-OCR/ 2>/dev/null || true
+          mkdir -p ../../Lambda-OCR
+          cp -r Lambda-OCR/* ../../Lambda-OCR/ 2>/dev/null || true
+          mkdir -p ../Lambda-OCR
+          cp -r Lambda-OCR/* ../Lambda-OCR/ 2>/dev/null || true
           mkdir -p ../../../Data-Pipeline
           cp -r Data-Pipeline/* ../../../Data-Pipeline/ 2>/dev/null || true
           mkdir -p ../../Data-Pipeline
@@ -364,8 +387,12 @@ jobs:
             aws ec2 delete-key-pair --key-name lumina-deploy-key 2>/dev/null || true
           fi
 
-          # 5. Deletar Lambdas Alexa e Resumo Diário residuais
-          for LAMBDA_NAME in "lumina-alexa-skill-${{ inputs.environment }}" "lumina-resumo-diario-${{ inputs.environment }}"; do
+          # 5. Deletar Lambdas Alexa, Resumo Diário e OCR residuais
+          for LAMBDA_NAME in \
+            "lumina-alexa-skill-${{ inputs.environment }}" \
+            "lumina-resumo-diario-${{ inputs.environment }}" \
+            "lumina-ocr-corrigir-transcricao-${{ inputs.environment }}" \
+            "lumina-ocr-formatar-json-${{ inputs.environment }}"; do
             if aws lambda get-function --function-name "$LAMBDA_NAME" >/dev/null 2>&1; then
               echo "Deletando Lambda $LAMBDA_NAME..."
               aws lambda delete-function --function-name "$LAMBDA_NAME" 2>/dev/null || true

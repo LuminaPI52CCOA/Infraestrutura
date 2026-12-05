@@ -52,6 +52,34 @@ jobs:
           ref: 'main'
           path: 'Lambda-Alexa'
 
+      - name: Checkout do Modulo Lambda-OCR (branch do PR)
+        id: checkout-ocr-head
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@v4
+        with:
+          repository: 'LuminaPI52CCOA/Lambda-OCR'
+          ref: ${{ github.head_ref }}
+          path: 'Lambda-OCR'
+        continue-on-error: true
+
+      - name: Checkout do Modulo Lambda-OCR (branch alvo)
+        id: checkout-ocr-base
+        if: ${{ steps.checkout-ocr-head.outcome != 'success' }}
+        uses: actions/checkout@v4
+        with:
+          repository: 'LuminaPI52CCOA/Lambda-OCR'
+          ref: ${{ github.base_ref || github.ref_name }}
+          path: 'Lambda-OCR'
+        continue-on-error: true
+
+      - name: Fallback Checkout Lambda-OCR (main)
+        if: ${{ steps.checkout-ocr-head.outcome != 'success' && steps.checkout-ocr-base.outcome != 'success' }}
+        uses: actions/checkout@v4
+        with:
+          repository: 'LuminaPI52CCOA/Lambda-OCR'
+          ref: 'main'
+          path: 'Lambda-OCR'
+
       - name: Checkout do Modulo Data-Pipeline
         uses: actions/checkout@v4
         with:
@@ -74,6 +102,12 @@ jobs:
           cp -r Lambda-Alexa/* ../../Lambda-Alexa/ 2>/dev/null || true
           mkdir -p ../Lambda-Alexa
           cp -r Lambda-Alexa/* ../Lambda-Alexa/ 2>/dev/null || true
+          mkdir -p ../../../Lambda-OCR
+          cp -r Lambda-OCR/* ../../../Lambda-OCR/ 2>/dev/null || true
+          mkdir -p ../../Lambda-OCR
+          cp -r Lambda-OCR/* ../../Lambda-OCR/ 2>/dev/null || true
+          mkdir -p ../Lambda-OCR
+          cp -r Lambda-OCR/* ../Lambda-OCR/ 2>/dev/null || true
           mkdir -p ../../../Data-Pipeline
           cp -r Data-Pipeline/* ../../../Data-Pipeline/ 2>/dev/null || true
           mkdir -p ../../Data-Pipeline

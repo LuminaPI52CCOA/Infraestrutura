@@ -87,11 +87,16 @@ variable "jwt_validity" {
   default     = 86400000
 }
 
-variable "gemini_api_key" {
-  description = "Chave de API do Google Gemini AI"
+variable "ocr_mode" {
+  description = "Modo de execucao do pipeline OCR de anamnese (lambda ou local)"
   type        = string
-  sensitive   = true
-  default     = "CHANGE_ME_GEMINI_KEY"
+  default     = "lambda"
+}
+
+variable "ocr_corrigir_lambda_name" {
+  description = "Nome da AWS Lambda Corrigir Transcricao invocada pelo Back-end no pipeline de OCR"
+  type        = string
+  default     = "lumina-ocr-corrigir-transcricao-dev"
 }
 
 variable "backend_repo_url" {

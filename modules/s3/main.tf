@@ -43,6 +43,18 @@ resource "aws_cloudformation_stack" "bucket" {
               }
             }
           } : {},
+          var.enable_ocr_temp_lifecycle ? {
+            LifecycleConfiguration = {
+              Rules = [
+                {
+                  Id               = "ExpireOcrTempObjectsAfter1Day"
+                  Prefix           = "ocr-temp/"
+                  Status           = "Enabled"
+                  ExpirationInDays = 1
+                }
+              ]
+            }
+          } : {},
           length(var.tags) > 0 ? {
             Tags = [
               for k, v in var.tags : {
