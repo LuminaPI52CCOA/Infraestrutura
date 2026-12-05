@@ -60,6 +60,16 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Checkout do Modulo Lambda-Alexa
+        id: checkout-alexa
+        uses: actions/checkout@v4
+        with:
+          repository: 'LuminaPI52CCOA/Lambda-Alexa'
+          ref: ${{ inputs.app_branch }}
+          path: 'Lambda-Alexa'
+        continue-on-error: true
+
+      - name: Fallback Checkout Lambda-Alexa (se a branch selecionada nao existir)
+        if: ${{ steps.checkout-alexa.outcome != 'success' }}
         uses: actions/checkout@v4
         with:
           repository: 'LuminaPI52CCOA/Lambda-Alexa'
