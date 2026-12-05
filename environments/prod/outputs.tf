@@ -38,6 +38,16 @@ output "lambda_function_name" {
   value       = module.alexa.function_name
 }
 
+output "resumo_lambda_arn" {
+  description = "ARN da funcao Lambda de Resumo Diario (Gemini)"
+  value       = module.alexa.resumo_lambda_arn
+}
+
+output "resumo_lambda_function_name" {
+  description = "Nome da funcao Lambda de Resumo Diario (Gemini)"
+  value       = module.alexa.resumo_function_name
+}
+
 output "lambda_backup_arn" {
   description = "ARN da funcao Lambda de Backup Automatizado do Banco de Dados"
   value       = module.backup.lambda_backup_arn
