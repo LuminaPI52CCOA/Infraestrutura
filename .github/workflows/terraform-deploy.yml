@@ -23,7 +23,7 @@ on:
         type: boolean
         default: false
       app_branch:
-        description: "Branch das aplicacoes (Back-end, Front-End e Banco-de-dados)"
+        description: "Branch das aplicacoes (Back-end e Front-End)"
         required: true
         type: choice
         default: "develop"
@@ -122,24 +122,6 @@ jobs:
           repository: 'LuminaPI52CCOA/Front-End'
           ref: ${{ inputs.app_branch }}
           path: 'Front-End'
-
-      - name: Checkout do Repositorio Banco-de-dados
-        id: checkout-db
-        if: ${{ inputs.action == 'apply' }}
-        uses: actions/checkout@v4
-        with:
-          repository: 'LuminaPI52CCOA/Banco-de-dados'
-          ref: ${{ inputs.app_branch }}
-          path: 'Banco-de-dados'
-        continue-on-error: true
-
-      - name: Fallback Checkout Banco-de-dados (se a branch selecionada nao existir no banco)
-        if: ${{ inputs.action == 'apply' && steps.checkout-db.outcome != 'success' }}
-        uses: actions/checkout@v4
-        with:
-          repository: 'LuminaPI52CCOA/Banco-de-dados'
-          ref: 'main'
-          path: 'Banco-de-dados'
 
       - name: Configurar Node.js para Lambda-Alexa
         uses: actions/setup-node@v4
@@ -294,16 +276,6 @@ jobs:
           docker push ${{ steps.login-ecr.outputs.registry }}/lumina-frontend:latest
           cd ..
 
-      - name: Fase 2 - Build e Push da Imagem Banco-de-dados para o ECR
-        if: ${{ inputs.action == 'apply' }}
-        run: |
-          echo "Construindo imagem Docker database..."
-          cd Banco-de-dados
-          docker build -t ${{ steps.login-ecr.outputs.registry }}/lumina-database:latest .
-          echo "Enviando imagem database ao ECR..."
-          docker push ${{ steps.login-ecr.outputs.registry }}/lumina-database:latest
-          cd ..
-
       - name: Fase 2 - Tag e Push da Imagem RabbitMQ para o ECR
         if: ${{ inputs.action == 'apply' }}
         run: |
@@ -361,6 +333,17 @@ jobs:
             echo "Encerrando instâncias EC2 residuais: $INSTANCES"
             aws ec2 terminate-instances --instance-ids $INSTANCES 2>/dev/null || true
             aws ec2 wait instance-terminated --instance-ids $INSTANCES 2>/dev/null || true
+          fi
+
+          # 1b. Deletar instância Amazon RDS residual do ambiente (sem final snapshot)
+          RDS_ID="lumina-db-${{ inputs.environment }}"
+          if aws rds describe-db-instances --db-instance-identifier "$RDS_ID" >/dev/null 2>&1; then
+            echo "Deletando instância RDS residual: $RDS_ID (--skip-final-snapshot)..."
+            aws rds delete-db-instance \
+              --db-instance-identifier "$RDS_ID" \
+              --skip-final-snapshot \
+              --delete-automated-backups 2>/dev/null || true
+            aws rds wait db-instance-deleted --db-instance-identifier "$RDS_ID" 2>/dev/null || true
           fi
 
           # 2. Deletar Load Balancer órfão

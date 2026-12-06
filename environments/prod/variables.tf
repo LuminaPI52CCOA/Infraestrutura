@@ -22,10 +22,10 @@ variable "instance_type_backend" {
   default     = "t3.small"
 }
 
-variable "instance_type_database" {
-  description = "Tipo de instancia EC2 para o Banco de Dados"
+variable "db_instance_class" {
+  description = "Classe da instancia Amazon RDS MySQL em prod (Multi-AZ)"
   type        = string
-  default     = "t3.small"
+  default     = "db.t3.small"
 }
 
 variable "instance_type_bastion" {
@@ -112,18 +112,6 @@ variable "frontend_repo_url" {
 
 variable "frontend_repo_branch" {
   description = "Branch do repositorio Frontend"
-  type        = string
-  default     = "main"
-}
-
-variable "db_repo_url" {
-  description = "URL do repositorio Git do Banco de Dados"
-  type        = string
-  default     = "https://github.com/LuminaPI52CCOA/Banco-de-dados.git"
-}
-
-variable "db_repo_branch" {
-  description = "Branch do repositorio Banco de Dados"
   type        = string
   default     = "main"
 }

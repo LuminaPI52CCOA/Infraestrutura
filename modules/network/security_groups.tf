@@ -276,10 +276,10 @@ resource "aws_security_group_rule" "backend_grafana_direct_dev" {
   description       = "Grafana 3000 direto para acesso ao painel em dev"
 }
 
-# 6. Database (MySQL Server)
+# 6. Database (Amazon RDS for MySQL 8.0)
 resource "aws_security_group" "database" {
   name        = "${var.project_name}-sg-db-${var.environment}"
-  description = "Acesso restrito ao MySQL na porta 3306"
+  description = "Acesso restrito ao Amazon RDS MySQL na porta 3306 (TLS obrigatorio)"
   vpc_id      = aws_vpc.main.id
 
   ingress {
@@ -298,24 +298,8 @@ resource "aws_security_group" "database" {
     security_groups = [aws_security_group.bastion.id]
   }
 
-  ingress {
-    description = "Replicacao entre nos de banco"
-    from_port   = 3306
-    to_port     = 3306
-    protocol    = "tcp"
-    self        = true
-  }
-
-  ingress {
-    description     = "SSH a partir do Bastion"
-    from_port       = 22
-    to_port         = 22
-    protocol        = "tcp"
-    security_groups = [aws_security_group.bastion.id]
-  }
-
   egress {
-    description = "Saida para atualizacoes e storage"
+    description = "Saida padrao do Security Group"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
@@ -324,53 +308,6 @@ resource "aws_security_group" "database" {
 
   tags = {
     Name        = "${var.project_name}-sg-database-${var.environment}"
-    Environment = var.environment
-  }
-}
-
-resource "aws_security_group_rule" "database_ssh_direct_dev" {
-  count             = var.is_dev ? 1 : 0
-  type              = "ingress"
-  from_port         = 22
-  to_port           = 22
-  protocol          = "tcp"
-  cidr_blocks       = [var.admin_ssh_cidr]
-  security_group_id = aws_security_group.database.id
-  description       = "SSH direto para manutencao do DB em dev"
-}
-
-# 7. EFS Storage Compartilhado (Modo Prod)
-resource "aws_security_group" "efs" {
-  name        = "${var.project_name}-sg-efs-${var.environment}"
-  description = "Acesso NFS ao EFS compartilhado"
-  vpc_id      = aws_vpc.main.id
-
-  ingress {
-    description     = "NFS a partir do Banco de Dados"
-    from_port       = 2049
-    to_port         = 2049
-    protocol        = "tcp"
-    security_groups = [aws_security_group.database.id]
-  }
-
-  ingress {
-    description     = "NFS a partir do Backend"
-    from_port       = 2049
-    to_port         = 2049
-    protocol        = "tcp"
-    security_groups = [aws_security_group.backend.id]
-  }
-
-  egress {
-    description = "Saida para a VPC"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  tags = {
-    Name        = "${var.project_name}-sg-efs-${var.environment}"
     Environment = var.environment
   }
 }

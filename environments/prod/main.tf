@@ -1,5 +1,5 @@
 # ==============================================================================
-# Ambiente Prod (Modo Apresentacao / Banca - Multi-AZ, 7 Instancias, NAT, 2 ALBs, EFS)
+# Ambiente Prod (Modo Apresentacao / Banca - Multi-AZ, RDS MySQL 8.0, NAT, 2 ALBs)
 # ==============================================================================
 
 module "keypair" {
@@ -24,21 +24,17 @@ module "ecr" {
 }
 
 module "database" {
-  source                      = "../../modules/database"
-  project_name                = var.project_name
-  environment                 = "prod"
-  instance_count              = 2
-  instance_type               = var.instance_type_database
-  subnet_ids                  = module.network.private_db_subnet_ids
-  security_group_ids          = [module.network.sg_database_id]
-  key_name                    = module.keypair.key_name
-  db_name                     = var.db_name
-  db_user                     = var.db_user
-  db_password                 = var.db_password
-  db_repo_url                 = var.db_repo_url
-  db_repo_branch              = var.db_repo_branch
-  associate_public_ip_address = false
-  ecr_image_url               = "${module.ecr.database_repository_url}:latest"
+  source                  = "../../modules/database"
+  project_name            = var.project_name
+  environment             = "prod"
+  instance_class          = var.db_instance_class
+  subnet_ids              = module.network.private_db_subnet_ids
+  security_group_ids      = [module.network.sg_database_id]
+  db_name                 = var.db_name
+  db_user                 = var.db_user
+  db_password             = var.db_password
+  multi_az                = true
+  backup_retention_period = 7
 }
 
 module "s3_storage" {
@@ -69,7 +65,7 @@ module "backend" {
   subnet_ids               = module.network.private_app_subnet_ids
   security_group_ids       = [module.network.sg_backend_id]
   key_name                 = module.keypair.key_name
-  db_private_ip            = module.database.primary_private_ip
+  db_host                  = module.database.address
   db_name                  = var.db_name
   db_user                  = var.db_user
   db_password              = var.db_password
@@ -139,10 +135,9 @@ resource "aws_instance" "bastion" {
   user_data = <<-EOF
               #!/bin/bash
               set -e
+              export DEBIAN_FRONTEND=noninteractive
               apt-get update -y
-              apt-get install -y nginx
-              systemctl enable nginx
-              systemctl start nginx
+              apt-get install -y mysql-client
               EOF
 
   tags = {
@@ -151,34 +146,6 @@ resource "aws_instance" "bastion" {
     Tier        = "Admin"
     Environment = "prod"
   }
-}
-
-# ==============================================================================
-# Amazon EFS (Elastic File System) Compartilhado para Multi-AZ
-# ==============================================================================
-
-resource "aws_efs_file_system" "shared_fs" {
-  creation_token   = "${var.project_name}-efs-prod"
-  performance_mode = "generalPurpose"
-  throughput_mode  = "bursting"
-  encrypted        = true
-
-  tags = {
-    Name        = "${var.project_name}-efs-prod"
-    Environment = "prod"
-  }
-}
-
-resource "aws_efs_mount_target" "mount_a" {
-  file_system_id  = aws_efs_file_system.shared_fs.id
-  subnet_id       = module.network.private_db_subnet_ids[0]
-  security_groups = [module.network.sg_efs_id]
-}
-
-resource "aws_efs_mount_target" "mount_b" {
-  file_system_id  = aws_efs_file_system.shared_fs.id
-  subnet_id       = module.network.private_db_subnet_ids[1]
-  security_groups = [module.network.sg_efs_id]
 }
 
 # ==============================================================================
@@ -253,7 +220,7 @@ module "backup" {
   vpc_id             = module.network.vpc_id
   subnet_ids         = module.network.private_app_subnet_ids
   db_sg_id           = module.network.sg_database_id
-  db_host            = module.database.primary_private_ip
+  db_host            = module.database.address
   db_name            = var.db_name
   db_user            = var.db_user
   db_password        = var.db_password
