@@ -19,7 +19,7 @@ resource "aws_db_subnet_group" "main" {
 resource "aws_db_parameter_group" "mysql8" {
   name        = "${var.project_name}-mysql8-params-${var.environment}"
   family      = "mysql8.0"
-  description = "Parameter Group MySQL 8.0 para Lumina (utf8mb4, America/Sao_Paulo, TLS obrigatorio)"
+  description = "Parameter Group MySQL 8.0 para Lumina (utf8mb4, BRT UTC-3, TLS obrigatorio)"
 
   parameter {
     name  = "character_set_server"
@@ -32,8 +32,10 @@ resource "aws_db_parameter_group" "mysql8" {
   }
 
   parameter {
+    # AWS RDS MySQL 8.0 nao aceita "America/Sao_Paulo" no Parameter Group;
+    # "America/Fortaleza" equivale ao Horario de Brasilia (UTC-3, sem DST).
     name  = "time_zone"
-    value = "America/Sao_Paulo"
+    value = "America/Fortaleza"
   }
 
   parameter {
@@ -42,8 +44,9 @@ resource "aws_db_parameter_group" "mysql8" {
   }
 
   parameter {
+    # Parametro booleano no RDS Parameter Group aceita "0" ou "1" (1 = ON).
     name  = "require_secure_transport"
-    value = "ON"
+    value = "1"
   }
 
   tags = {
