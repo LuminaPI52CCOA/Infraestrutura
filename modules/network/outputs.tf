@@ -77,8 +77,3 @@ output "sg_database_id" {
   description = "ID do Security Group do Database"
   value       = aws_security_group.database.id
 }
-
-output "sg_efs_id" {
-  description = "ID do Security Group do EFS"
-  value       = aws_security_group.efs.id
-}

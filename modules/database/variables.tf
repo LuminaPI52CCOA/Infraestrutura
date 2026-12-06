@@ -10,85 +10,61 @@ variable "environment" {
   default     = "dev"
 }
 
-variable "instance_count" {
-  description = "Quantidade de instancias de banco (1 em dev, 2 em prod)"
-  type        = number
-  default     = 1
+variable "instance_class" {
+  description = "Classe da instancia Amazon RDS (ex: db.t3.micro em dev, db.t3.small em prod)"
+  type        = string
+  default     = "db.t3.micro"
 }
 
-variable "instance_type" {
-  description = "Tipo de instancia EC2"
-  type        = string
-  default     = "t3.small"
+variable "allocated_storage" {
+  description = "Armazenamento inicial alocado em GB (gp3)"
+  type        = number
+  default     = 20
+}
+
+variable "max_allocated_storage" {
+  description = "Limite maximo de autoscaling de armazenamento em GB"
+  type        = number
+  default     = 50
 }
 
 variable "subnet_ids" {
-  description = "Lista de IDs de sub-rede onde as instancias serao criadas"
+  description = "Lista de IDs das sub-redes privadas de banco (minimo 2 AZs obrigatorias para DB Subnet Group)"
   type        = list(string)
 }
 
 variable "security_group_ids" {
-  description = "Lista de Security Group IDs atribuidos ao banco"
+  description = "Lista de Security Group IDs atribuidos ao Amazon RDS"
   type        = list(string)
 }
 
-variable "key_name" {
-  description = "Nome da chave SSH registrada na AWS"
-  type        = string
-  default     = "lumina-deploy-key"
-}
-
-variable "lab_instance_profile_name" {
-  description = "Nome do IAM Instance Profile pré-existente no Learner Lab"
-  type        = string
-  default     = "LabInstanceProfile"
-}
-
 variable "db_name" {
-  description = "Nome do schema do banco de dados (case-sensitive: Lumina)"
+  description = "Nome do schema inicial do banco de dados (case-sensitive: Lumina)"
   type        = string
   default     = "Lumina"
 }
 
 variable "db_user" {
-  description = "Usuario do banco de dados da aplicacao"
+  description = "Usuario master do Amazon RDS MySQL (nunca usar root)"
   type        = string
   default     = "lumina_user"
 }
 
 variable "db_password" {
-  description = "Senha do usuario do banco"
+  description = "Senha do usuario master do Amazon RDS"
   type        = string
   sensitive   = true
   default     = "LuminaSecurePass2026!"
 }
 
-variable "db_repo_url" {
-  description = "URL do repositorio Git contendo o lumina.sql"
-  type        = string
-  default     = "https://github.com/LuminaPI52CCOA/Banco-de-dados.git"
-}
-
-variable "db_repo_branch" {
-  description = "Branch contendo a versao atual do lumina.sql"
-  type        = string
-  default     = "main"
-}
-
-variable "associate_public_ip_address" {
-  description = "Atribuir IP publico (necessario em dev sem NAT Gateway para downloads/clones)"
+variable "multi_az" {
+  description = "Habilita replicacao sincrona Multi-AZ com failover automatico (false em dev, true em prod)"
   type        = bool
   default     = false
 }
 
-variable "aws_region" {
-  description = "Regiao da AWS onde os recursos residem"
-  type        = string
-  default     = "us-east-1"
-}
-
-variable "ecr_image_url" {
-  description = "URL completa da imagem Docker no ECR (ex: account.dkr.ecr.region.amazonaws.com/lumina-database:latest)"
-  type        = string
-  default     = ""
+variable "backup_retention_period" {
+  description = "Periodo de retencao de backups automatizados do RDS em dias (1 em dev, 7 em prod)"
+  type        = number
+  default     = 1
 }
