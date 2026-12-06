@@ -1,124 +1,94 @@
-data "aws_ami" "ubuntu" {
-  most_recent = true
-  owners      = ["099720109477"] # Canonical oficial
+# ==============================================================================
+# Modulo Database: Amazon RDS for MySQL 8.0
+# - dev:  Single-AZ (db.t3.micro, privado, backup 1 dia)
+# - prod: Multi-AZ  (db.t3.small, privado, replicacao sincrona, backup 7 dias)
+# ==============================================================================
 
-  filter {
-    name   = "name"
-    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
-  }
-
-  filter {
-    name   = "virtualization-type"
-    values = ["hvm"]
-  }
-}
-
-data "aws_caller_identity" "current" {}
-
-data "aws_iam_instance_profile" "lab_profile" {
-  name = var.lab_instance_profile_name
-}
-
-locals {
-  database_image = var.ecr_image_url != "" ? var.ecr_image_url : "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.aws_region}.amazonaws.com/lumina-database:latest"
-}
-
-resource "aws_instance" "database" {
-  count                  = var.instance_count
-  ami                    = data.aws_ami.ubuntu.id
-  instance_type          = var.instance_type
-  subnet_id              = var.subnet_ids[count.index % length(var.subnet_ids)]
-  vpc_security_group_ids = var.security_group_ids
-  iam_instance_profile   = data.aws_iam_instance_profile.lab_profile.name
-  key_name               = var.key_name != "" ? var.key_name : null
-
-  associate_public_ip_address = var.associate_public_ip_address
-
-  user_data = <<-EOF
-              #!/bin/bash
-              set -e
-              export DEBIAN_FRONTEND=noninteractive
-
-              exec > >(tee -a /var/log/database-provision.log) 2>&1
-
-              # 1. Instalar dependencias basicas, Docker Engine e Docker Compose
-              apt-get update -y
-              apt-get install -y ca-certificates curl gnupg jq awscli
-
-              install -m 0755 -d /etc/apt/keyrings
-              curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg --yes
-              chmod a+r /etc/apt/keyrings/docker.gpg
-
-              echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null
-
-              apt-get update -y
-              apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-
-              systemctl enable docker
-              systemctl start docker
-
-              mkdir -p /opt/lumina-database
-              cd /opt/lumina-database
-
-              # 2. Criar docker-compose.yml
-              cat << 'COMPOSE' > /opt/lumina-database/docker-compose.yml
-              services:
-                mysql:
-                  image: ${local.database_image}
-                  container_name: lumina-mysql
-                  restart: unless-stopped
-                  environment:
-                    MYSQL_ROOT_PASSWORD: ${var.db_password}
-                    MYSQL_DATABASE: ${var.db_name}
-                    MYSQL_USER: ${var.db_user}
-                    MYSQL_PASSWORD: ${var.db_password}
-                  ports:
-                    - "3306:3306"
-                  volumes:
-                    - mysql_persistent_data:/var/lib/mysql
-
-              volumes:
-                mysql_persistent_data:
-              COMPOSE
-
-              # 3. Autenticar no Amazon ECR via IMDSv2 / LabRole
-              TOKEN=$(curl -s -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600" || true)
-              if [ -n "$TOKEN" ]; then
-                REGION=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/region)
-                ACCOUNT_ID=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/dynamic/instance-identity/document | jq -r .accountId)
-              else
-                REGION=$(curl -s http://169.254.169.254/latest/meta-data/placement/region)
-                ACCOUNT_ID=$(curl -s http://169.254.169.254/latest/dynamic/instance-identity/document | jq -r .accountId)
-              fi
-
-              aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $${ACCOUNT_ID}.dkr.ecr.$${REGION}.amazonaws.com || true
-
-              # 4. Criar servico systemd lumina-docker para resiliencia no boot
-              cat << 'SERVICE' > /etc/systemd/system/lumina-docker.service
-              [Unit]
-              Description=Lumina Database Docker Compose Application
-              Requires=docker.service
-              After=docker.service network-online.target
-
-              [Service]
-              Type=oneshot
-              RemainAfterExit=yes
-              WorkingDirectory=/opt/lumina-database
-              ExecStart=/usr/bin/docker compose up -d
-              ExecStop=/usr/bin/docker compose down
-              TimeoutStartSec=0
-
-              [Install]
-              WantedBy=multi-user.target
-              SERVICE
-
-              systemctl daemon-reload
-              systemctl enable lumina-docker
-              systemctl start lumina-docker
-              EOF
+resource "aws_db_subnet_group" "main" {
+  name        = "${var.project_name}-db-subnet-group-${var.environment}"
+  description = "DB Subnet Group privado Multi-AZ para Amazon RDS MySQL (${var.environment})"
+  subnet_ids  = var.subnet_ids
 
   tags = {
-    Name        = "${var.project_name}-database-${count.index + 1}-${var.environment}"
+    Name        = "${var.project_name}-db-subnet-group-${var.environment}"
+    Tier        = "Database"
+    Environment = var.environment
+  }
+}
+
+resource "aws_db_parameter_group" "mysql8" {
+  name        = "${var.project_name}-mysql8-params-${var.environment}"
+  family      = "mysql8.0"
+  description = "Parameter Group MySQL 8.0 para Lumina (utf8mb4, America/Sao_Paulo, TLS obrigatorio)"
+
+  parameter {
+    name  = "character_set_server"
+    value = "utf8mb4"
+  }
+
+  parameter {
+    name  = "collation_server"
+    value = "utf8mb4_unicode_ci"
+  }
+
+  parameter {
+    name  = "time_zone"
+    value = "America/Sao_Paulo"
+  }
+
+  parameter {
+    name  = "log_bin_trust_function_creators"
+    value = "1"
+  }
+
+  parameter {
+    name  = "require_secure_transport"
+    value = "ON"
+  }
+
+  tags = {
+    Name        = "${var.project_name}-mysql8-params-${var.environment}"
+    Tier        = "Database"
+    Environment = var.environment
+  }
+}
+
+resource "aws_db_instance" "main" {
+  identifier     = "${var.project_name}-db-${var.environment}"
+  engine         = "mysql"
+  engine_version = "8.0"
+  instance_class = var.instance_class # dev: db.t3.micro | prod: db.t3.small
+
+  allocated_storage     = var.allocated_storage     # 20 GB
+  max_allocated_storage = var.max_allocated_storage # 50 GB (autoscaling storage)
+  storage_type          = "gp3"
+  storage_encrypted     = true
+
+  db_name  = var.db_name     # "Lumina" (case-sensitive)
+  username = var.db_user     # "lumina_user" (NUNCA "root")
+  password = var.db_password # sensitive
+
+  db_subnet_group_name   = aws_db_subnet_group.main.name
+  vpc_security_group_ids = var.security_group_ids
+  parameter_group_name   = aws_db_parameter_group.mysql8.name
+
+  multi_az            = var.multi_az # false em dev | true em prod
+  publicly_accessible = false
+  port                = 3306
+
+  backup_retention_period = var.backup_retention_period # 1 em dev | 7 em prod
+  backup_window           = "04:00-05:00"               # 01:00-02:00 BRT (antes da Lambda-Backup as 03:00 BRT)
+  maintenance_window      = "sun:07:00-sun:08:00"
+
+  auto_minor_version_upgrade = true
+  apply_immediately          = true
+  deletion_protection        = false
+  skip_final_snapshot        = true
+
+  enabled_cloudwatch_logs_exports = ["error", "slowquery"]
+
+  tags = {
+    Name        = "${var.project_name}-rds-${var.environment}"
     Tier        = "Database"
     Environment = var.environment
   }

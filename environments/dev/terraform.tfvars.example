@@ -15,7 +15,6 @@ redis_password  = "TroquePorUmaSenhaForteSoLetrasENumeros"
 # Repositórios e Branches
 backend_repo_branch  = "main"
 frontend_repo_branch = "main"
-db_repo_branch       = "main"
 
 # Alexa
 alexa_service_email     = "john@doe.com"

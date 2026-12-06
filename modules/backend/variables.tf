@@ -50,8 +50,8 @@ variable "lab_instance_profile_name" {
   default     = "LabInstanceProfile"
 }
 
-variable "db_private_ip" {
-  description = "IP privado da instancia de banco de dados MySQL"
+variable "db_host" {
+  description = "Endpoint DNS (hostname) do Amazon RDS MySQL"
   type        = string
 }
 

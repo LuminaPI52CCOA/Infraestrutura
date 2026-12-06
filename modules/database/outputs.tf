@@ -1,14 +1,24 @@
-output "instance_ids" {
-  description = "IDs das instancias de banco provisionadas"
-  value       = aws_instance.database[*].id
+output "endpoint" {
+  description = "Endpoint DNS completo da instancia Amazon RDS (inclui porta :3306)"
+  value       = aws_db_instance.main.endpoint
 }
 
-output "private_ips" {
-  description = "IPs privados das instancias de banco"
-  value       = aws_instance.database[*].private_ip
+output "address" {
+  description = "Hostname DNS puro da instancia Amazon RDS (sem porta, usado por JDBC e Lambda-Backup)"
+  value       = aws_db_instance.main.address
 }
 
-output "primary_private_ip" {
-  description = "IP privado da instancia principal de banco"
-  value       = aws_instance.database[0].private_ip
+output "port" {
+  description = "Porta TCP do Amazon RDS MySQL"
+  value       = aws_db_instance.main.port
+}
+
+output "db_instance_id" {
+  description = "Identificador da instancia Amazon RDS"
+  value       = aws_db_instance.main.id
+}
+
+output "db_instance_arn" {
+  description = "ARN da instancia Amazon RDS"
+  value       = aws_db_instance.main.arn
 }

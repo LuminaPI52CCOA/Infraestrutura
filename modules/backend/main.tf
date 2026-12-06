@@ -77,12 +77,13 @@ resource "aws_instance" "backend" {
               # 2. Escrever arquivo de variaveis .env (com permissao restrita)
               cat << 'ENV' > /opt/lumina-backend/.env
               SPRING_APPLICATION_NAME=backend
-              SPRING_DATASOURCE_URL=jdbc:mysql://${var.db_private_ip}:3306/${var.db_name}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Sao_Paulo
+              SPRING_DATASOURCE_URL=jdbc:mysql://${var.db_host}:3306/${var.db_name}?useUnicode=true&characterEncoding=UTF-8&sslMode=REQUIRED&serverTimezone=America/Sao_Paulo
               SPRING_DATASOURCE_USERNAME=${var.db_user}
               SPRING_DATASOURCE_PASSWORD=${var.db_password}
               SPRING_FLYWAY_ENABLED=true
               SPRING_FLYWAY_BASELINE_ON_MIGRATE=true
               SPRING_FLYWAY_BASELINE_VERSION=1
+              SPRING_JPA_HIBERNATE_DDL_AUTO=none
               SERVER_SERVLET_ENCODING_CHARSET=UTF-8
               SERVER_SERVLET_ENCODING_FORCE=true
               SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE=10MB

@@ -18,9 +18,24 @@ output "backend_private_ip" {
   value       = module.backend.primary_private_ip
 }
 
-output "database_private_ip" {
-  description = "IP privado da EC2 Database"
-  value       = module.database.primary_private_ip
+output "database_endpoint" {
+  description = "Endpoint DNS completo do Amazon RDS MySQL (com porta :3306)"
+  value       = module.database.endpoint
+}
+
+output "database_address" {
+  description = "Hostname DNS puro do Amazon RDS MySQL (sem porta)"
+  value       = module.database.address
+}
+
+output "database_port" {
+  description = "Porta TCP do Amazon RDS MySQL"
+  value       = module.database.port
+}
+
+output "database_instance_id" {
+  description = "Identificador da instancia Amazon RDS MySQL"
+  value       = module.database.db_instance_id
 }
 
 output "lambda_arn" {

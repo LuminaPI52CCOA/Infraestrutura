@@ -1,5 +1,5 @@
 # ==============================================================================
-# Ambiente Dev (Modo Economico - Single-AZ, 3 Instancias, Sem NAT Gateway)
+# Ambiente Dev (Modo Economico - RDS Single-AZ, Sem NAT Gateway)
 # ==============================================================================
 
 data "aws_caller_identity" "current" {}
@@ -26,21 +26,17 @@ module "ecr" {
 }
 
 module "database" {
-  source                      = "../../modules/database"
-  project_name                = var.project_name
-  environment                 = "dev"
-  instance_count              = 1
-  instance_type               = var.instance_type_database
-  subnet_ids                  = [module.network.public_subnet_ids[0]]
-  security_group_ids          = [module.network.sg_database_id]
-  key_name                    = module.keypair.key_name
-  db_name                     = var.db_name
-  db_user                     = var.db_user
-  db_password                 = var.db_password
-  db_repo_url                 = var.db_repo_url
-  db_repo_branch              = var.db_repo_branch
-  associate_public_ip_address = true
-  ecr_image_url               = "${module.ecr.database_repository_url}:latest"
+  source                  = "../../modules/database"
+  project_name            = var.project_name
+  environment             = "dev"
+  instance_class          = var.db_instance_class
+  subnet_ids              = module.network.private_db_subnet_ids
+  security_group_ids      = [module.network.sg_database_id]
+  db_name                 = var.db_name
+  db_user                 = var.db_user
+  db_password             = var.db_password
+  multi_az                = false
+  backup_retention_period = 1
 }
 
 module "s3_storage" {
@@ -71,7 +67,7 @@ module "backend" {
   subnet_ids               = [module.network.public_subnet_ids[0]]
   security_group_ids       = [module.network.sg_backend_id]
   key_name                 = module.keypair.key_name
-  db_private_ip            = module.database.primary_private_ip
+  db_host                  = module.database.address
   db_name                  = var.db_name
   db_user                  = var.db_user
   db_password              = var.db_password
