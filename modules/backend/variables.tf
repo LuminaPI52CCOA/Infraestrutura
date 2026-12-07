@@ -222,3 +222,9 @@ variable "redis_maxmemory" {
   type        = string
   default     = "128mb"
 }
+
+variable "root_volume_size" {
+  description = "Tamanho em GB do volume EBS raiz da instancia EC2 de backend"
+  type        = number
+  default     = 20
+}
