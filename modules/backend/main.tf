@@ -48,6 +48,12 @@ resource "aws_instance" "backend" {
 
   associate_public_ip_address = var.is_dev
 
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "optional"
+    http_put_response_hop_limit = 2
+  }
+
   user_data = <<-EOF
               #!/bin/bash
               set -e
