@@ -54,6 +54,12 @@ resource "aws_instance" "backend" {
     http_put_response_hop_limit = 2
   }
 
+  root_block_device {
+    volume_size           = var.root_volume_size
+    volume_type           = "gp3"
+    delete_on_termination = true
+  }
+
   user_data = <<-EOF
               #!/bin/bash
               set -e
@@ -73,6 +79,19 @@ resource "aws_instance" "backend" {
 
               apt-get update -y
               apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+              apt-get clean && rm -rf /var/lib/apt/lists/*
+
+              # Rotacao global de logs dos containers para evitar esgotamento de disco
+              mkdir -p /etc/docker
+              cat << 'DAEMON' > /etc/docker/daemon.json
+              {
+                "log-driver": "json-file",
+                "log-opts": {
+                  "max-size": "10m",
+                  "max-file": "3"
+                }
+              }
+              DAEMON
 
               systemctl enable docker
               systemctl start docker
@@ -279,6 +298,9 @@ resource "aws_instance" "backend" {
                     - backend_logs:/var/log/backend
                   environment:
                     - LOGGING_FILE_NAME=/var/log/backend/app.log
+                    - LOGGING_LOGBACK_ROLLINGPOLICY_MAX_FILE_SIZE=10MB
+                    - LOGGING_LOGBACK_ROLLINGPOLICY_MAX_HISTORY=3
+                    - LOGGING_LOGBACK_ROLLINGPOLICY_TOTAL_SIZE_CAP=50MB
                   labels:
                     - com.centurylinklabs.watchtower.enable=true
 
