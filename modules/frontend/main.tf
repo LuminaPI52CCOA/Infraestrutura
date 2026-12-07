@@ -34,6 +34,12 @@ resource "aws_instance" "frontend" {
 
   associate_public_ip_address = true
 
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "optional"
+    http_put_response_hop_limit = 2
+  }
+
   user_data = <<-EOF
               #!/bin/bash
               set -e
